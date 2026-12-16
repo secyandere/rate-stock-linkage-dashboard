@@ -449,6 +449,87 @@ def credit_event_section(payload):
     return html, js
 
 
+def event_section(payload):
+    ev = payload.get("eventStudy") or []
+    if not ev:
+        return "", ""
+    ev_df = pd.DataFrame(ev)
+    sectors = ["银行", "房地产", "信息技术", "消费"]
+    dates = sorted(ev_df["event_date"].unique().tolist())
+    # 行业汇总
+    piv = ev_df.pivot_table(index="sector", values=["car_pre_pct", "car_post_pct", "car_total_pct", "ar_t0_pct"], aggfunc="mean")
+    srows = []
+    for s in sectors:
+        r = piv.loc[s]
+        srows.append(
+            f"<tr><td>{s}</td><td>{r['car_pre_pct']:+.2f}%</td><td>{r['ar_t0_pct']:+.2f}%</td>"
+            f"<td>{r['car_post_pct']:+.2f}%</td><td>{r['car_total_pct']:+.2f}%</td></tr>"
+        )
+    # 明细表
+    drows = []
+    for d in dates:
+        sub = ev_df[ev_df["event_date"] == d]
+        chg = f"{int(sub['lpr1y_chg_bp'].iloc[0]):+d} / {int(sub['lpr5y_chg_bp'].iloc[0]):+d}"
+        cells = "".join(f"<td>{sub[sub['sector']==s]['car_total_pct'].iloc[0]:+.2f}%</td>" for s in sectors)
+        drows.append(f"<tr><td>{d}</td><td>{chg}</td>{cells}</tr>")
+
+    html = f"""
+  <div class="section-title">八、降息事件研究（事件窗口 CAR）</div>
+  <div class="card">
+    <div class="card-title">LPR 调整事件窗口 [−5, +5] 累计异常收益（市场调整法：行业收益 − 沪深 300 收益）</div>
+    <div class="card-sub">左：各行业 4 次事件平均 CAR；右：分事件的全窗口 CAR（4 个行业）</div>
+    <div class="grid-2">
+      <div class="chart-container" id="chart_event"></div>
+      <div class="chart-container" id="chart_event2"></div>
+    </div>
+    <h4 style="margin:16px 0 8px;font-size:14px;color:#1a237e;">按行业汇总（4 次事件均值）</h4>
+    <table>
+      <tr><th>行业</th><th>事件前 CAR [−5,−1]</th><th>事件日 AR</th><th>事件后 CAR [0,+5]</th><th>全窗口 CAR</th></tr>
+      {''.join(srows)}
+    </table>
+    <h4 style="margin:16px 0 8px;font-size:14px;color:#1a237e;">分事件全窗口 CAR 明细</h4>
+    <table>
+      <tr><th>调整日</th><th>1Y/5Y 变动(bp)</th><th>银行</th><th>房地产</th><th>信息技术</th><th>消费</th></tr>
+      {''.join(drows)}
+    </table>
+    <div class="note">结论：4 次事件中，事件后窗口仅房地产平均 CAR 为正（+1.38%），银行/消费略为负；事件日 AR 普遍偏小（−0.64% ~ +0.32%），且信息技术事件前 CAR 已明显为正（+2.99%），提示市场对降息存在提前定价。总体上**未能识别出稳定的「降息→行业上涨」效应**，与有效市场假说及「政策预期已被价格反映」一致；样本仅 4 次，统计效力不足，结论仅作方向性参考。</div>
+  </div>
+"""
+    js = """
+(function () {
+  const E = P.eventStudy || [];
+  if (!E.length) return;
+  const sectors = ['银行', '房地产', '信息技术', '消费'];
+  const colors = { '银行': '#1565c0', '房地产': '#ef6c00', '信息技术': '#2e7d32', '消费': '#6d4c41' };
+  const events = [...new Set(E.map(e => e.event_date))].sort();
+  const traces = sectors.map(s => ({
+    x: events, y: events.map(d => { const r = E.find(e => e.event_date === d && e.sector === s); return r ? r.car_total_pct : null; }),
+    type: 'bar', name: s, marker: { color: colors[s] },
+    hovertemplate: s + ' %{y:+.2f}%<extra></extra>'
+  }));
+  Plotly.newPlot('chart_event2', traces, Object.assign({}, LAYOUT_BASE, {
+    barmode: 'group', margin: { l: 50, r: 20, t: 34, b: 60 },
+    title: { text: '分事件全窗口 CAR（%）', font: { size: 12 } },
+    yaxis: { gridcolor: GRID, zeroline: true, zerolinecolor: '#999', ticksuffix: '%' },
+    xaxis: { gridcolor: GRID, tickangle: -15 },
+    legend: { orientation: 'h', y: -0.25, x: 0, font: { size: 11 } }
+  }), CFG);
+
+  const mean = sectors.map(s => { const v = E.filter(e => e.sector === s).map(e => e.car_total_pct); return v.reduce((a, b) => a + b, 0) / v.length; });
+  Plotly.newPlot('chart_event', [{
+    x: sectors, y: mean, type: 'bar', marker: { color: sectors.map(s => colors[s]) },
+    text: mean.map(v => v.toFixed(2) + '%'), textposition: 'outside',
+    hovertemplate: '%{x}: %{y:+.2f}%<extra></extra>'
+  }], Object.assign({}, LAYOUT_BASE, {
+    showlegend: false, margin: { l: 50, r: 20, t: 34, b: 40 },
+    title: { text: '各行业平均全窗口 CAR（%）', font: { size: 12 } },
+    yaxis: { gridcolor: GRID, zeroline: true, zerolinecolor: '#999', ticksuffix: '%' }
+  }), CFG);
+})();
+"""
+    return html, js
+
+
 def beta_section(payload):
     if not payload["sectorBeta"]:
         return "", ""
@@ -522,11 +603,12 @@ def main():
     beta_html, beta_js = beta_section(payload)
     html = html.replace("__BETA_SECTION__", beta_html)
     html = html.replace("__BETA_JS__", beta_js)
-    html = html.replace("__EVENT_SECTION__", "")
+    event_html, event_js = event_section(payload)
+    html = html.replace("__EVENT_SECTION__", event_html)
     ce_html, ce_js = credit_event_section(payload)
     html = html.replace("__CREDIT_EVENT_SECTION__", ce_html)
     html = html.replace("__CREDIT_EVENT_JS__", ce_js)
-    html = html.replace("__EVENT_JS__", "")
+    html = html.replace("__EVENT_JS__", event_js)
     out = os.path.join(ROOT, "index.html")
     open(out, "w", encoding="utf-8").write(html)
     print(f"[dashboard] written {out} ({len(html)} chars), dates={len(payload['dates'])}, events={len(payload['events'])}")
