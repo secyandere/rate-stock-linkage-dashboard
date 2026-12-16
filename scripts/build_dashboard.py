@@ -456,26 +456,58 @@ def beta_section(payload):
     for r in payload["sectorBeta"]:
         sig = "***" if abs(r.get("t", 0)) > 2.58 else ("**" if abs(r.get("t", 0)) > 1.96 else "")
         rows.append(
-            f"<tr><td>{r['sector']}</td><td>{r['beta']:.2f}</td><td>{r['se']:.2f}</td>"
+            f"<tr><td>{r['sector']}</td><td>{r['beta']:.4f}</td><td>{r.get('beta_per_100bp', r['beta']*100):.2f}</td><td>{r['se']:.4f}</td>"
             f"<td>{r['t']:.2f} {sig}</td><td>{r['r2']:.3f}</td><td>{r['n']}</td><td style='text-align:left'>{r.get('note','')}</td></tr>"
         )
     html = f"""
   <div class="section-title">七、行业利率敏感度</div>
   <div class="card">
     <div class="card-title">行业日收益率对 10Y 国债收益率日变动的回归系数（全样本）</div>
-    <div class="card-sub">模型：r_industry,t = α + β·ΔY10,t + ε_t；β 为负表示利率上行时该行业下跌，|β| 越大敏感度越高</div>
+    <div class="card-sub">模型：r_industry,t = α + β·ΔY10,t + ε_t（r 单位 %，ΔY10 单位 bp）；β&gt;0 表示利率上行当日行业同向上涨，β&lt;0 表示反向</div>
     <div class="grid-2">
       <div class="chart-container" id="chart_beta"></div>
       <div class="chart-container" id="chart_beta_roll"></div>
     </div>
     <table style="margin-top:14px;">
-      <tr><th>行业（代理 ETF）</th><th>Beta</th><th>标准误</th><th>t 值</th><th>R²</th><th>样本数</th><th>理论解释</th></tr>
+      <tr><th>行业（代理 ETF）</th><th>Beta（%/bp）</th><th>每 100bp 对应（%）</th><th>标准误</th><th>t 值</th><th>R²</th><th>样本数</th><th>理论解释</th></tr>
       {''.join(rows)}
     </table>
-    <div class="note">*** p&lt;0.01，** p&lt;0.05（双侧，Newey-West 异方差自相关稳健标准误，滞后 5 阶）。右图为 60 个交易日滚动窗口的 Beta 估计，展示敏感度的时变性。</div>
+    <div class="note">*** p&lt;0.01，** p&lt;0.05（双侧，Newey-West 异方差自相关稳健标准误，滞后 5 阶）。右图为 60 个交易日滚动窗口的 Beta 估计，展示敏感度的时变性。注意：全样本 Beta 为「同期相关」，受宏观经济与风险偏好共同驱动，并不直接等同于教科书中的贴现率渠道，解读需结合第 6 周事件研究。</div>
   </div>
 """
-    return html, ""
+    js = """
+(function () {
+  const B = P.sectorBeta || [];
+  if (!B.length) return;
+  const names = B.map(b => b.sector);
+  Plotly.newPlot('chart_beta', [{
+    y: names, x: B.map(b => b.beta_per_100bp), type: 'bar', orientation: 'h',
+    marker: { color: B.map(b => b.beta_per_100bp >= 0 ? '#e53935' : '#2e7d32') },
+    text: B.map(b => b.beta_per_100bp.toFixed(1)), textposition: 'outside',
+    hovertemplate: '%{y}: 每 100bp 对应 %{x:.1f}%<extra></extra>'
+  }], Object.assign({}, LAYOUT_BASE, {
+    showlegend: false, margin: { l: 70, r: 40, t: 34, b: 40 },
+    title: { text: '全样本 Beta（每 100bp 收益率上行对应的行业收益率 %）', font: { size: 12 } },
+    xaxis: { gridcolor: GRID, title: '%' }, yaxis: { gridcolor: GRID }
+  }), CFG);
+
+  const R = P.betaRolling;
+  if (!R) return;
+  const colors = { BANK: '#1565c0', REALESTATE: '#ef6c00', TECH: '#2e7d32', CONSUMER: '#6d4c41' };
+  const cn = { BANK: '银行', REALESTATE: '房地产', TECH: '信息技术', CONSUMER: '消费' };
+  const traces = Object.keys(colors).map(k => ({
+    x: R.dates, y: R[k], name: cn[k], mode: 'lines', line: { width: 1.3, color: colors[k] },
+    hovertemplate: cn[k] + ' %{y:.3f}<extra></extra>'
+  }));
+  Plotly.newPlot('chart_beta_roll', traces, Object.assign({}, LAYOUT_BASE, {
+    margin: { l: 50, r: 20, t: 34, b: 60 },
+    title: { text: '60 日滚动 Beta（%/bp）', font: { size: 12 } },
+    yaxis: { gridcolor: GRID, zeroline: true, zerolinecolor: '#999' },
+    legend: { orientation: 'h', y: -0.2, x: 0, font: { size: 11 } }
+  }), CFG);
+})();
+"""
+    return html, js
 
 
 def main():
@@ -487,11 +519,14 @@ def main():
     html = html.replace("__UPDATED__", k["date"]).replace("__NDAYS__", str(k["n"])).replace("__START__", k["start"])
     html = html.replace("__KPI_DATE__", k["date"])
     html = html.replace("__PAYLOAD__", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-    html = html.replace("__BETA_SECTION__", "").replace("__EVENT_SECTION__", "")
+    beta_html, beta_js = beta_section(payload)
+    html = html.replace("__BETA_SECTION__", beta_html)
+    html = html.replace("__BETA_JS__", beta_js)
+    html = html.replace("__EVENT_SECTION__", "")
     ce_html, ce_js = credit_event_section(payload)
     html = html.replace("__CREDIT_EVENT_SECTION__", ce_html)
     html = html.replace("__CREDIT_EVENT_JS__", ce_js)
-    html = html.replace("__BETA_JS__", "").replace("__EVENT_JS__", "")
+    html = html.replace("__EVENT_JS__", "")
     out = os.path.join(ROOT, "index.html")
     open(out, "w", encoding="utf-8").write(html)
     print(f"[dashboard] written {out} ({len(html)} chars), dates={len(payload['dates'])}, events={len(payload['events'])}")

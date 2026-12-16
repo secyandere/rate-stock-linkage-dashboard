@@ -61,7 +61,26 @@ def load_indices():
     df["date"] = pd.to_datetime(df["date"])
     df["code"] = df["name"].map(INDEX_COLS)
     wide = df.pivot_table(index="date", columns="code", values="close", aggfunc="last")
-    return wide.sort_index().reset_index()
+    wide = wide.sort_index()
+
+    # ETF 份额折算 / 拆分导致的价格跳变做前复权处理（指数不做处理，创业板指单日可超 10%）
+    etf_codes = ["BANK", "REALESTATE", "TECH", "CONSUMER"]
+    adjustments = {}
+    for c in etf_codes:
+        s = wide[c].copy()
+        ret = s.pct_change()
+        bad = ret[ret.abs() > 0.15]
+        for idx in bad.index:
+            pos = s.index.get_loc(idx)
+            if pos == 0:
+                continue
+            f = s.iloc[pos] / s.iloc[pos - 1]
+            s.iloc[:pos] = s.iloc[:pos] * f
+            adjustments.setdefault(c, []).append((idx.strftime("%Y-%m-%d"), round(float(ret.loc[idx]) * 100, 1), round(float(f), 3)))
+        wide[c] = s
+    if adjustments:
+        print("[index] 复权调整:", adjustments)
+    return wide.reset_index()
 
 
 def classify_curve(spread):
