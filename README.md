@@ -6,6 +6,9 @@
 **作者：** 陶鑫强（学号 3202610032，金融专硕 1 班）
 **当前版本：** v0.8.0（第 7 周，2026-12-16）
 **数据区间：** 2024-01-02 ~ 2026-12-16，日频，716 个交易日（真实公开数据）
+**远程仓库：** https://github.com/secyandere/-rate-stock-linkage-dashboard
+
+> 说明：为控制仓库体积，`index.html`、`data/raw/`、`data/panel_daily.csv`、`sector_beta_rolling.csv` 与 `.xlsx` 等生成物未全部纳入远程仓库，克隆后执行 `python scripts/run_all.py` 即可完整重建（脚本与小型结果数据均已入库）。
 
 ---
 

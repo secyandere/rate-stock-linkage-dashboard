@@ -2,6 +2,12 @@ name: weekly-refresh
 
 # 每周一 02:00 (UTC) 自动刷新数据并重建看板；也可在 Actions 页面手动触发
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "requirements.txt"
+      - ".github/workflows/refresh.yml"
   schedule:
     - cron: "0 2 * * 1"
   workflow_dispatch:
