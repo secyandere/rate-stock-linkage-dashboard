@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>利率-股价联动分析看板 | 金融市场与金融机构期中项目</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    background: #f0f2f5;
+    color: #333;
+    line-height: 1.6;
+  }
+  .header {
+    background: linear-gradient(135deg, #1a237e 0%, #283593 50%, #3949ab 100%);
+    color: #fff;
+    padding: 30px 40px;
+    text-align: center;
+  }
+  .header h1 { font-size: 26px; margin-bottom: 8px; }
+  .header .subtitle { font-size: 14px; opacity: 0.85; }
+  .header .meta { font-size: 12px; opacity: 0.7; margin-top: 6px; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+  .section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1a237e;
+    border-left: 4px solid #3949ab;
+    padding-left: 12px;
+    margin: 30px 0 15px 0;
+  }
+  .card {
+    background: #fff;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title .icon {
+    width: 24px; height: 24px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    color: #fff;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .stat-row { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 15px; }
+  .stat-box {
+    flex: 1;
+    min-width: 180px;
+    background: #f8f9ff;
+    border-radius: 8px;
+    padding: 15px;
+    text-align: center;
+  }
+  .stat-box .label { font-size: 12px; color: #666; margin-bottom: 4px; }
+  .stat-box .value { font-size: 22px; font-weight: 700; }
+  .stat-box .change { font-size: 12px; margin-top: 4px; }
+  .up { color: #d32f2f; } /* 中国市场惯例：涨为红 */
+  .down { color: #2e7d32; } /* 跌为绿 */
+
+  .chart-container { width: 100%; }
+  .footer {
+    text-align: center;
+    padding: 20px;
+    color: #888;
+    font-size: 12px;
+    border-top: 1px solid #ddd;
+    margin-top: 30px;
+  }
+  .note { font-size: 13px; color: #666; margin-top: 8px; line-height: 1.5; }
+  .theory-box {
+    background: #e8eaf6;
+    border-left: 3px solid #3949ab;
+    padding: 12px 16px;
+    margin: 12px 0;
+    font-size: 13px;
+    color: #333;
+    border-radius: 0 6px 6px 0;
+  }
+  .theory-box strong { color: #1a237e; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table th { background: #3949ab; color: #fff; padding: 10px; text-align: center; }
+  table td { padding: 8px 10px; border-bottom: 1px solid #e0e0e0; text-align: center; }
+  table tr:hover { background: #f5f5f5; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .badge-red { background: #ffebee; color: #c62828; }
+  .badge-green { background: #e8f5e9; color: #2e7d32; }
+  .badge-blue { background: #e3f2fd; color: #1565c0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>利率-股价联动分析看板</h1>
+  <div class="subtitle">中国国债收益率、信用利差与A股市场估值的联动关系分析</div>
+  <div class="meta">金融市场与金融机构期中项目 | 曹强 | 2026年10月</div>
+</div>
+
+<div class="container">
+
+  <!-- 理论基础概览 -->
+  <div class="section-title">理论分析框架</div>
+  <div class="card">
+    <div class="theory-box">
+      <strong>第三章·利率的含义：</strong>到期收益率是衡量利率的核心指标；实际利率 = 名义利率 - 预期通胀率（费雪方程）。国债收益率是无风险利率的基准。
+    </div>
+    <div class="theory-box">
+      <strong>第四章·利率的变动：</strong>债券供需分析框架——经济扩张时债券供给增加（企业发债），利率可能上升；货币政策宽松时货币供给增加，利率下降。
+    </div>
+    <div class="theory-box">
+      <strong>第五章·风险结构与期限结构：</strong>收益率曲线形态反映市场对未来利率的预期；信用利差（企业债-国债）反映违约风险溢价。
+    </div>
+    <div class="theory-box">
+      <strong>第十三章·股票市场：</strong>戈登增长模型 P = D₁/(k - g)，其中贴现率k包含无风险利率+风险溢价。利率↓ → k↓ → P↑（理论上）。不同行业对利率敏感度不同。
+    </div>
+  </div>
+
+  <!-- 关键指标速览 -->
+  <div class="section-title">关键利率指标速览（模拟数据·2026年10月）</div>
+  <div class="card">
+    <div class="stat-row">
+      <div class="stat-box">
+        <div class="label">10年期国债收益率</div>
+        <div class="value" style="color:#1565c0;">1.95%</div>
+        <div class="change down">↓ 35bp（较2024年初）</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">1年期LPR</div>
+        <div class="value" style="color:#1565c0;">3.10%</div>
+        <div class="change down">↓ 35bp（较2024年初）</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">5年期LPR</div>
+        <div class="value" style="color:#1565c0;">3.60%</div>
+        <div class="change down">↓ 60bp（较2024年初）</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">AA+信用利差（5Y）</div>
+        <div class="value" style="color:#e65100;">68bp</div>
+        <div class="change up">↑ 5bp（近期走阔）</div>
+      </div>
+      <div class="stat-box">
+        <div class="label">上证综指</div>
+        <div class="value" style="color:#d32f2f;">3,285</div>
+        <div class="change up">↑ 12.3%（较2024年初）</div>
+      </div>
+    </div>
+    <div class="note">注：以上数据为基于公开数据的近似值，用于项目原型展示。实际数据将通过自动化脚本从中国货币网、中国人民银行官网等渠道实时获取。</div>
+  </div>
+
+  <!-- 模块一：国债收益率曲线 -->
+  <div class="section-title">模块一：国债收益率曲线动态</div>
+  <div class="card">
+    <div class="card-title">
+      <span class="icon" style="background:#3949ab;">1</span>
+      中国国债收益率曲线（2023-2026，关键期限）
+    </div>
+    <div class="chart-container" id="chart_yield_curve"></div>
+    <div class="note">
+      图表展示1Y/3Y/5Y/10Y/30Y国债收益率的时间序列变化。可观察到2024-2026年降息周期中，各期限收益率整体下行，曲线形态从陡峭化趋于平坦化。
+      <strong>第五章期限结构理论：</strong>根据预期理论，收益率曲线平坦化反映市场预期未来短期利率将进一步下降。
+    </div>
+  </div>
+
+  <!-- 模块二：信用利差 -->
+  <div class="section-title">模块二：信用利差监控</div>
+  <div class="card">
+    <div class="card-title">
+      <span class="icon" style="background:#e65100;">2</span>
+      AA+企业债信用利差走势（5年期，vs 国债）
+    </div>
+    <div class="chart-container" id="chart_credit_spread"></div>
+    <div class="note">
+      信用利差 = AA+企业债到期收益率 - 同期限国债到期收益率。
+      <strong>第五章风险结构理论：</strong>信用利差反映违约风险溢价。降息周期中利差通常收窄（企业融资环境改善），但若经济预期悲观，利差可能走阔（逆向选择加剧）。
+    </div>
+  </div>
+
+  <!-- 模块三：利率-股指叠加 -->
+  <div class="section-title">模块三：利率与股指联动</div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">
+        <span class="icon" style="background:#1565c0;">3a</span>
+        10Y国债收益率 vs 上证综指（标准化）
+      </div>
+      <div class="chart-container" id="chart_rate_stock"></div>
+      <div class="note">
+        将10年期国债收益率（反向）与上证综指标准化为同一基准（2024年1月=100）。
+        <strong>第十三章戈登增长模型：</strong>利率下行 → 贴现率下降 → 股票理论估值上升。图中可观察到两者存在一定反向关联。
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">
+        <span class="icon" style="background:#00838f;">3b</span>
+        LPR调整与沪深300走势对比
+      </div>
+      <div class="chart-container" id="chart_lpr_stock"></div>
+      <div class="note">
+        LPR历次调整时点标注于沪深300走势图上。
+        <strong>第四章供需分析：</strong>LPR下调代表货币政策宽松 → 资金面改善 → 债券需求增加 → 利率下行 → 股市估值提升。
+      </div>
+    </div>
+  </div>
+
+  <!-- 模块四：行业敏感度 -->
+  <div class="section-title">模块四：行业利率敏感度分析</div>
+  <div class="card">
+    <div class="card-title">
+      <span class="icon" style="background:#6a1b9a;">4</span>
+      行业指数对10Y国债收益率变动的回归敏感度（Beta）
+    </div>
+    <div class="chart-container" id="chart_sector_beta"></div>
+    <div class="note">
+      Beta = 行业指数周收益率对10Y国债收益率周变动的回归系数。Beta为负表示利率下降时该行业上涨（利好），绝对值越大敏感度越高。
+    </div>
+
+    <table style="margin-top:15px;">
+      <thead>
+        <tr>
+          <th>行业</th>
+          <th>利率敏感度Beta</th>
+          <th>R²</th>
+          <th>敏感度排名</th>
+          <th>理论解释</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>房地产</td>
+          <td>-3.85</td>
+          <td>0.18</td>
+          <td><span class="badge badge-red">1（最敏感）</span></td>
+          <td>高杠杆行业，利率↓→融资成本↓→利润↑，且利率↓反映政策宽松预期</td>
+        </tr>
+        <tr>
+          <td>银行</td>
+          <td>-2.42</td>
+          <td>0.12</td>
+          <td><span class="badge badge-red">2</span></td>
+          <td>利率↓→净息差可能收窄（负面影响），但利率↓→资产质量改善（正面影响），综合效应复杂</td>
+        </tr>
+        <tr>
+          <td>信息技术</td>
+          <td>-1.68</td>
+          <td>0.08</td>
+          <td><span class="badge badge-blue">3</span></td>
+          <td>成长型企业，久期长，利率↓→贴现率↓→远期现金流现值↑幅度大</td>
+        </tr>
+        <tr>
+          <td>消费</td>
+          <td>-0.95</td>
+          <td>0.05</td>
+          <td><span class="badge badge-green">4（最不敏感）</span></td>
+          <td>现金流稳定、久期短，对利率变动敏感度较低</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note" style="margin-top:10px;">
+      <strong>第十三章行业估值逻辑：</strong>戈登增长模型 P = D₁/(k-g)，对久期长（g高、D₁低）的成长行业（如科技），k的微小变化导致P大幅变动；对久期短的价值行业（如消费），k变动影响较小。房地产的特殊性在于其同时受利率（融资成本）和政策信号（利率变动反映楼市政策方向）的双重影响。
+    </div>
+  </div>
+
+  <!-- 传导逻辑图 -->
+  <div class="section-title">利率传导逻辑链</div>
+  <div class="card">
+    <div class="card-title">
+      <span class="icon" style="background:#37474f;">5</span>
+      从利率变动到股价调整的传导路径
+    </div>
+    <div class="chart-container" id="chart_transmission"></div>
+    <div class="note">
+      完整传导链：货币政策（LPR/降准） → 债券市场供需（第四章） → 国债收益率变动 → 收益率曲线形态（第五章期限结构） → 信用利差变化（第五章风险结构） → 股票贴现率变动（第十三章戈登模型） → 行业差异化估值调整
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  金融市场与金融机构期中项目 | 利率-股价联动分析看板 | 曹强 2026年10月<br>
+  数据来源：中国货币网、中国人民银行、上交所、深交所（模拟数据用于原型展示）<br>
+  理论依据：Mishkin《金融市场与金融机构》第十版 第3-5章、第13章
+</div>
+
+<script>
+// ===== 模拟数据生成 =====
+// 生成2024年1月至2026年10月的月频模拟数据
+function generateData() {
+  const dates = [];
+  const start = new Date('2024-01-01');
+  const end = new Date('2026-10-01');
+  const d = new Date(start);
+  while (d <= end) {
+    dates.push(d.toISOString().slice(0,10));
+    d.setMonth(d.getMonth() + 1);
+  }
+
+  // 国债收益率模拟（整体下行趋势）
+  const y1 = [], y3 = [], y5 = [], y10 = [], y30 = [];
+  // 基准值：2024年初
+  let base = { y1: 2.15, y3: 2.30, y5: 2.45, y10: 2.60, y30: 2.85 };
+  // 降息路径：分3次下调
+  const cuts = [
+    { month: 4, size: 0.10 },
+    { month: 9, size: 0.20 },
+    { month: 15, size: 0.15 },
+    { month: 21, size: 0.10 },
+  ];
+
+  dates.forEach((date, i) => {
+    let totalCut = 0;
+    cuts.forEach(c => { if (i >= c.month) totalCut += c.size; });
+    // 加入小幅波动
+    const noise = (Math.sin(i * 0.5) + Math.cos(i * 0.3)) * 0.05;
+    y1.push(+(base.y1 - totalCut + noise).toFixed(3));
+    y3.push(+(base.y3 - totalCut + noise * 0.8).toFixed(3));
+    y5.push(+(base.y5 - totalCut + noise * 0.6).toFixed(3));
+    y10.push(+(base.y10 - totalCut + noise * 0.4).toFixed(3));
+    y30.push(+(base.y30 - totalCut * 0.7 + noise * 0.2).toFixed(3));
+  });
+
+  // 信用利差模拟（先收窄后走阔）
+  const spread = dates.map((date, i) => {
+    let s = 75 - i * 0.5 + Math.sin(i * 0.7) * 8;
+    if (i > 20) s += (i - 20) * 0.8; // 后期走阔
+    return +Math.max(40, s).toFixed(1);
+  });
+
+  // 上证综指模拟（标准化为100）
+  const sse = dates.map((date, i) => {
+    let v = 100 + i * 0.9 + Math.sin(i * 0.4) * 8 + Math.cos(i * 0.6) * 5;
+    if (i > 15) v += (i - 15) * 0.8; // 后期加速
+    return +v.toFixed(1);
+  });
+
+  // 沪深300模拟
+  const csi300 = dates.map((date, i) => {
+    let v = 100 + i * 1.0 + Math.sin(i * 0.35) * 7 + Math.cos(i * 0.55) * 4;
+    return +v.toFixed(1);
+  });
+
+  // 10Y收益率反向标准化（100 - 变化量*10）
+  const y10_inv = y10.map(v => +(100 + (base.y10 - v) * 50).toFixed(1));
+
+  return { dates, y1, y3, y5, y10, y30, spread, sse, csi300, y10_inv };
+}
+
+const data = generateData();
+const layoutBase = {
+  font: { family: "Microsoft YaHei, Arial", size: 12 },
+  paper_bgcolor: 'white',
+  plot_bgcolor: '#fafafa',
+  margin: { l: 60, r: 30, t: 40, b: 50 },
+  legend: { orientation: "h", y: -0.2 },
+  hovermode: 'x unified',
+};
+
+// ===== 模块一：国债收益率曲线 =====
+const traces_yield = [
+  { x: data.dates, y: data.y1, name: '1Y', mode: 'lines', line: { color: '#42a5f5', width: 2 } },
+  { x: data.dates, y: data.y3, name: '3Y', mode: 'lines', line: { color: '#66bb6a', width: 2 } },
+  { x: data.dates, y: data.y5, name: '5Y', mode: 'lines', line: { color: '#ffa726', width: 2 } },
+  { x: data.dates, y: data.y10, name: '10Y', mode: 'lines', line: { color: '#ef5350', width: 2.5 } },
+  { x: data.dates, y: data.y30, name: '30Y', mode: 'lines', line: { color: '#ab47bc', width: 2 } },
+];
+const layout_yield = {
+  ...layoutBase,
+  yaxis: { title: '收益率(%)', gridcolor: '#e0e0e0' },
+  xaxis: { title: '日期', gridcolor: '#e0e0e0' },
+};
+Plotly.newPlot('chart_yield_curve', traces_yield, layout_yield, { responsive: true });
+
+// ===== 模块二：信用利差 =====
+const traces_spread = [
+  {
+    x: data.dates, y: data.spread, name: 'AA+信用利差(5Y)',
+    mode: 'lines', line: { color: '#e65100', width: 2.5 },
+    fill: 'tozeroy', fillcolor: 'rgba(230,81,0,0.1)',
+  },
+];
+// 标注降息事件
+const annotations = [
+  { x: data.dates[4], y: data.spread[4], text: '第一次降息', showarrow: true, arrowhead: 2, arrowcolor: '#1565c0', font: { size: 10, color: '#1565c0' } },
+  { x: data.dates[9], y: data.spread[9], text: '第二次降息', showarrow: true, arrowhead: 2, arrowcolor: '#1565c0', font: { size: 10, color: '#1565c0' } },
+  { x: data.dates[15], y: data.spread[15], text: '第三次降息', showarrow: true, arrowhead: 2, arrowcolor: '#1565c0', font: { size: 10, color: '#1565c0' } },
+];
+const layout_spread = {
+  ...layoutBase,
+  yaxis: { title: '信用利差(bp)', gridcolor: '#e0e0e0' },
+  xaxis: { title: '日期', gridcolor: '#e0e0e0' },
+  annotations: annotations,
+};
+Plotly.newPlot('chart_credit_spread', traces_spread, layout_spread, { responsive: true });
+
+// ===== 模块3a：10Y收益率 vs 上证综指 =====
+const traces_rate_stock = [
+  { x: data.dates, y: data.y10_inv, name: '10Y国债收益率（反向标准化）', mode: 'lines', line: { color: '#1565c0', width: 2.5 }, yaxis: 'y' },
+  { x: data.dates, y: data.sse, name: '上证综指（标准化）', mode: 'lines', line: { color: '#d32f2f', width: 2.5 }, yaxis: 'y2' },
+];
+const layout_rate_stock = {
+  ...layoutBase,
+  yaxis: { title: '收益率反向指数', gridcolor: '#e0e0e0' },
+  yaxis2: { title: '上证综指指数', overlaying: 'y', side: 'right', gridcolor: 'transparent' },
+  xaxis: { title: '日期', gridcolor: '#e0e0e0' },
+};
+Plotly.newPlot('chart_rate_stock', traces_rate_stock, layout_rate_stock, { responsive: true });
+
+// ===== 模块3b：LPR与沪深300 =====
+const traces_lpr = [
+  { x: data.dates, y: data.csi300, name: '沪深300（标准化）', mode: 'lines', line: { color: '#00838f', width: 2.5 } },
+];
+const lpr_events = [
+  { month: 4, label: 'LPR↓10bp' },
+  { month: 9, label: 'LPR↓20bp' },
+  { month: 15, label: 'LPR↓15bp' },
+  { month: 21, label: 'LPR↓10bp' },
+];
+const lpr_shapes = lpr_events.map(e => ({
+  type: 'line', xref: 'x', yref: 'paper',
+  x0: data.dates[e.month], x1: data.dates[e.month],
+  y0: 0, y1: 1,
+  line: { color: '#e65100', width: 2, dash: 'dash' },
+}));
+const lpr_annotations = lpr_events.map(e => ({
+  x: data.dates[e.month], y: 1, yref: 'paper',
+  text: e.label, showarrow: false, yanchor: 'bottom',
+  font: { size: 10, color: '#e65100' },
+}));
+const layout_lpr = {
+  ...layoutBase,
+  yaxis: { title: '沪深300指数（标准化）', gridcolor: '#e0e0e0' },
+  xaxis: { title: '日期', gridcolor: '#e0e0e0' },
+  shapes: lpr_shapes,
+  annotations: lpr_annotations,
+};
+Plotly.newPlot('chart_lpr_stock', traces_lpr, layout_lpr, { responsive: true });
+
+// ===== 模块四：行业Beta热力图 =====
+const sectors = ['房地产', '银行', '信息技术', '消费'];
+const betas = [-3.85, -2.42, -1.68, -0.95];
+const r2s = [0.18, 0.12, 0.08, 0.05];
+
+const traces_beta = [
+  {
+    x: sectors, y: ['利率敏感度Beta'],
+    z: [betas],
+    type: 'heatmap',
+    colorscale: [[0, '#2e7d32'], [0.5, '#fff9c4'], [1, '#c62828']],
+    zmin: -4, zmax: 0,
+    text: [betas.map(b => b.toFixed(2))],
+    texttemplate: '%{text}',
+    textfont: { size: 16, color: '#333' },
+    showscale: true,
+    colorbar: { title: 'Beta', thickness: 15 },
+  },
+];
+const layout_beta = {
+  ...layoutBase,
+  yaxis: { showticklabels: false, automargin: true },
+  xaxis: { automargin: true },
+  height: 200,
+};
+Plotly.newPlot('chart_sector_beta', traces_beta, layout_beta, { responsive: true });
+
+// ===== 传导逻辑图（Sankey） =====
+const traces_transmission = [{
+  type: 'sankey',
+  orientation: 'h',
+  node: {
+    pad: 15, thickness: 20,
+    line: { color: '#333', width: 0.5 },
+    label: ['货币政策\n(LPR/降准)', '债券市场\n供需变化', '国债收益率\n变动', '收益率曲线\n形态(期限结构)', '信用利差\n变化(风险结构)', '股票贴现率\n变动', '行业差异化\n估值调整'],
+    color: ['#3949ab', '#1565c0', '#e65100', '#ffa726', '#ef5350', '#ab47bc', '#00838f'],
+  },
+  link: {
+    source: [0, 1, 2, 2, 3, 4, 5],
+    target: [1, 2, 3, 4, 5, 5, 6],
+    value: [10, 9, 5, 4, 8, 3, 9],
+    color: ['rgba(57,73,171,0.3)', 'rgba(21,101,192,0.3)', 'rgba(230,81,0,0.2)', 'rgba(239,83,80,0.2)', 'rgba(255,167,38,0.3)', 'rgba(239,83,80,0.2)', 'rgba(0,131,143,0.3)'],
+  },
+}];
+const layout_transmission = {
+  ...layoutBase,
+  font: { size: 11 },
+  height: 350,
+};
+Plotly.newPlot('chart_transmission', traces_transmission, layout_transmission, { responsive: true });
+</script>
+
+</body>
+</html>
