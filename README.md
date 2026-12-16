@@ -60,6 +60,7 @@ rate-stock-linkage-dashboard/
 │   ├── event_study.py              # 第 6 周：事件研究 CAR
 │   ├── validate_data.py            # 第 7 周：数据与产出校验
 │   ├── run_all.py                  # 第 7 周：一键复现
+│   ├── build_dataset_xlsx.py       # 导出 Excel 数据集（8 个工作表）
 │   └── generate_dataset.py         # 原型阶段数据生成（留档）
 └── docs/
     ├── 数据说明与字段口径.md         # 数据来源、字段、处理过程、使用边界
