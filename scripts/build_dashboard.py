@@ -122,6 +122,9 @@ def build_payload():
         e = pd.read_csv(ev_path)
         payload["eventStudy"] = e.to_dict(orient="records")
 
+    ce_path = os.path.join(DATA, "credit_spread_events.csv")
+    payload["creditEvents"] = pd.read_csv(ce_path).to_dict(orient="records") if os.path.exists(ce_path) else []
+
     return payload
 
 
@@ -220,7 +223,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="method">口径：中债中短期票据收益率曲线(AAA) 5Y 减去同期限国债收益率，单位 bp。AAA 中短票曲线无 30Y 报价，故不计算 30Y 信用利差。该口径为公开数据可得的最接近替代，区别于中债企业债 AA+ 曲线。</div>
   </div>
 
-  <div class="section-title">五、利率与股指联动</div>
+  __CREDIT_EVENT_SECTION__
+
+  <div class="section-title">六、利率与股指联动</div>
   <div class="card">
     <div class="card-title">10 年期国债收益率 vs A 股指数（标准化，基期=100）</div>
     <div class="card-sub">右轴为 10Y 收益率（%），左轴为指数标准化点位；点击图例可切换指数</div>
@@ -342,10 +347,13 @@ const TENOR_CN = { Y1: '1年期', Y3: '3年期', Y5: '5年期', Y10: '10年期',
   }), CFG);
 })();
 
-// ---------- 4. 行业利率敏感度（第 5 周产出存在时渲染） ----------
+// ---------- 4. 降息事件与信用利差响应（第 4 周产出存在时渲染） ----------
+__CREDIT_EVENT_JS__
+
+// ---------- 5. 行业利率敏感度（第 5 周产出存在时渲染） ----------
 __BETA_JS__
 
-// ---------- 5. 降息事件研究（第 6 周产出存在时渲染） ----------
+// ---------- 6. 降息事件研究（第 6 周产出存在时渲染） ----------
 __EVENT_JS__
 </script>
 </body>
@@ -381,6 +389,66 @@ def fmt_kpi(k):
     }
 
 
+def credit_event_section(payload):
+    ev = payload.get("creditEvents") or []
+    if not ev:
+        return "", ""
+    rows = []
+    for r in ev:
+        sd = r["spread_delta_bp"]
+        cls = "up" if sd > 0 else ("down" if sd < 0 else "")
+        rows.append(
+            f"<tr><td>{r['event_date']}</td><td>{r['lpr1y_chg_bp']:+d} / {r['lpr5y_chg_bp']:+d}</td>"
+            f"<td>{r['spread_pre_bp']:.1f}</td><td>{r['spread_post_bp']:.1f}</td>"
+            f"<td class='{cls}'>{sd:+.1f}</td><td>{r['y10_delta_bp']:+.1f}</td>"
+            f"<td>{r['term_delta_bp']:+.1f}</td><td>{r['sse_delta_pct']:+.2f}%</td></tr>"
+        )
+    html = f"""
+  <div class="section-title">五、降息事件与信用利差响应</div>
+  <div class="card">
+    <div class="card-title">LPR 调整前后 5 个交易日：信用利差、10Y 收益率与股指的均值变化</div>
+    <div class="card-sub">事件日取 LPR 报价日（每月 20 日）或其后首个交易日；「前/后」各取 5 个交易日均值</div>
+    <div class="grid-2">
+      <div class="chart-container" id="chart_credit_event"></div>
+      <div class="chart-container" id="chart_credit_event2"></div>
+    </div>
+    <table style="margin-top:14px;">
+      <tr><th>调整日</th><th>1Y / 5Y LPR 变动(bp)</th><th>调整前利差(bp)</th><th>调整后利差(bp)</th><th>利差变化(bp)</th><th>10Y 变化(bp)</th><th>期限利差变化(bp)</th><th>上证 5 日均值变化</th></tr>
+      {''.join(rows)}
+    </table>
+    <div class="note">样本期内共 4 次 LPR 调整：3 次利差走阔（+1.4 ~ +2.6bp）、1 次收窄（−4.1bp），未呈现一致的「降息→利差收窄」规律。可能原因：降息落地时市场已提前定价（预期已被收益率曲线反映），且信用利差更多由信用风险与流动性溢价主导，而非政策利率本身。样本量仅 4 次，结论仅作方向性参考。</div>
+  </div>
+"""
+    js = """
+(function () {
+  const E = P.creditEvents || [];
+  if (!E.length) return;
+  const dates = E.map(e => e.event_date);
+  Plotly.newPlot('chart_credit_event', [
+    { x: dates, y: E.map(e => e.spread_delta_bp), type: 'bar', name: '信用利差变化(bp)', marker: { color: E.map(e => e.spread_delta_bp >= 0 ? '#e53935' : '#2e7d32') }, hovertemplate: '%{y:+.1f} bp<extra></extra>' }
+  ], Object.assign({}, LAYOUT_BASE, {
+    showlegend: false, margin: { l: 55, r: 20, t: 30, b: 50 },
+    title: { text: '信用利差 5 日均值变化（bp）', font: { size: 13 } },
+    yaxis: { gridcolor: GRID, zeroline: true, zerolinecolor: '#999' },
+    xaxis: { gridcolor: GRID, tickangle: -20 }
+  }), CFG);
+
+  Plotly.newPlot('chart_credit_event2', [
+    { x: dates, y: E.map(e => e.y10_delta_bp), type: 'bar', name: '10Y 收益率变化(bp)', marker: { color: '#3949ab' }, hovertemplate: '%{y:+.1f} bp<extra></extra>' },
+    { x: dates, y: E.map(e => e.sse_delta_pct), type: 'scatter', mode: 'lines+markers', name: '上证 5 日均值变化(%)', yaxis: 'y2', line: { color: '#fb8c00' }, hovertemplate: '%{y:+.2f}%<extra></extra>' }
+  ], Object.assign({}, LAYOUT_BASE, {
+    margin: { l: 55, r: 55, t: 30, b: 50 },
+    title: { text: '10Y 收益率变化（柱，左轴）与上证变化（线，右轴）', font: { size: 13 } },
+    yaxis: { gridcolor: GRID, zeroline: true, zerolinecolor: '#999' },
+    yaxis2: { overlaying: 'y', side: 'right', ticksuffix: '%', gridcolor: 'transparent' },
+    xaxis: { gridcolor: GRID, tickangle: -20 },
+    legend: { orientation: 'h', y: -0.28, x: 0 }
+  }), CFG);
+})();
+"""
+    return html, js
+
+
 def beta_section(payload):
     if not payload["sectorBeta"]:
         return "", ""
@@ -392,7 +460,7 @@ def beta_section(payload):
             f"<td>{r['t']:.2f} {sig}</td><td>{r['r2']:.3f}</td><td>{r['n']}</td><td style='text-align:left'>{r.get('note','')}</td></tr>"
         )
     html = f"""
-  <div class="section-title">六、行业利率敏感度</div>
+  <div class="section-title">七、行业利率敏感度</div>
   <div class="card">
     <div class="card-title">行业日收益率对 10Y 国债收益率日变动的回归系数（全样本）</div>
     <div class="card-sub">模型：r_industry,t = α + β·ΔY10,t + ε_t；β 为负表示利率上行时该行业下跌，|β| 越大敏感度越高</div>
@@ -420,6 +488,9 @@ def main():
     html = html.replace("__KPI_DATE__", k["date"])
     html = html.replace("__PAYLOAD__", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     html = html.replace("__BETA_SECTION__", "").replace("__EVENT_SECTION__", "")
+    ce_html, ce_js = credit_event_section(payload)
+    html = html.replace("__CREDIT_EVENT_SECTION__", ce_html)
+    html = html.replace("__CREDIT_EVENT_JS__", ce_js)
     html = html.replace("__BETA_JS__", "").replace("__EVENT_JS__", "")
     out = os.path.join(ROOT, "index.html")
     open(out, "w", encoding="utf-8").write(html)
