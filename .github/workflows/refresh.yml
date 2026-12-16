@@ -1,0 +1,30 @@
+name: weekly-refresh
+
+# 每周一 02:00 (UTC) 自动刷新数据并重建看板；也可在 Actions 页面手动触发
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run pipeline
+        run: python scripts/run_all.py
+      - name: Commit updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data index.html
+          git diff --cached --quiet || git commit -m "chore: 自动刷新数据与看板 ($(date -u +%Y-%m-%d))"
+          git push
